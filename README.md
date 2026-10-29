@@ -40,10 +40,11 @@ As especificacoes completas estao disponiveis no arquivo [EC_IA_Trabalho_02_2026
 
 ## Ambiente e Dependencias
 
-O projeto requer **Python 3.10 ou superior**.
-
-Para instalar as dependencias:
+O projeto requer **Python 3.10 ou superior**. Recomenda-se o uso de ambiente virtual (`venv`):
 
 ```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# Linux/macOS: source .venv/bin/activate
 pip install -r requirements.txt
 ```

@@ -4,6 +4,7 @@ Preencha esta secao para toda ferramenta de IA generativa utilizada durante o tr
 
 | Ferramenta | Finalidade | Arquivos/partes afetadas | Como o resultado foi verificado |
 |---|---|---|---|
+| Antigravity (assistente de IDE) | Auxilio na criacao do esqueleto inicial do projeto | `requirements.txt`, `.gitignore` | Revisao manual da estrutura gerada |
 
 ## Declaracao
 
