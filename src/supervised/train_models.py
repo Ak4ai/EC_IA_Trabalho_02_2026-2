@@ -13,6 +13,7 @@ import numpy as np
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
+from sklearn.svm import SVC
 from sklearn.tree import DecisionTreeClassifier, export_text
 
 from src.supervised.evaluate import avaliar_cv, imprimir_metricas, metricas_completas
@@ -147,9 +148,74 @@ def rodar_knn(cenario: int = 3, verbose: bool = True):
     return melhor_pipe, melhor_k, melhor_cv, met_teste
 
 
+def rodar_svm(cenario: int = 3, verbose: bool = True):
+    """
+    Treina e avalia SVM (SVC) comparando kernels Linear e RBF com variacao de C.
+    Tambem compara o impacto do escalonamento (StandardScaler) no kernel RBF.
+    """
+    X_train, X_test, y_train, y_test = carregar_dados(cenario=cenario)
+
+    configs = [
+        {"kernel": "linear", "C": 0.1},
+        {"kernel": "linear", "C": 1.0},
+        {"kernel": "linear", "C": 10.0},
+        {"kernel": "rbf",    "C": 0.1, "gamma": "scale"},
+        {"kernel": "rbf",    "C": 1.0, "gamma": "scale"},
+        {"kernel": "rbf",    "C": 10.0, "gamma": "scale"},
+    ]
+
+    melhor_f1 = -1
+    melhor_config = None
+    melhor_pipe = None
+    resultados = []
+
+    if verbose:
+        print(f"\n=== SVM (SVC) - Cenario {cenario} ===")
+        print(f"{'kernel':<10} {'C':<6} {'gamma':<8} {'F1 CV media':>12} {'F1 CV std':>10}")
+
+    for cfg in configs:
+        modelo = SVC(class_weight="balanced", random_state=42, **cfg)
+        pipe = construir_pipeline(modelo)
+        cv_res = avaliar_cv(pipe, X_train, y_train)
+
+        f1_media = cv_res["f1_macro"]["media"]
+        resultados.append((cfg, cv_res, f1_media))
+
+        if verbose:
+            gamma_str = str(cfg.get("gamma", "-"))
+            print(f"{cfg['kernel']:<10} {cfg['C']:<6.1f} {gamma_str:<8} {f1_media:>12.4f} {cv_res['f1_macro']['desvio']:>10.4f}")
+
+        if f1_media > melhor_f1:
+            melhor_f1 = f1_media
+            melhor_config = cfg
+            melhor_pipe = pipe
+
+    # Teste comparativo sem escalonamento no melhor kernel/C
+    if verbose:
+        cfg_sem = {"kernel": melhor_config["kernel"], "C": melhor_config["C"]}
+        if "gamma" in melhor_config:
+            cfg_sem["gamma"] = melhor_config["gamma"]
+        pipe_sem = Pipeline([("clf", SVC(class_weight="balanced", random_state=42, **cfg_sem))])
+        cv_sem = avaliar_cv(pipe_sem, X_train, y_train)
+        print(f"\n[Comparativo] {melhor_config['kernel']} C={melhor_config['C']} SEM escalonamento: F1 CV = {cv_sem['f1_macro']['media']:.4f}")
+
+    melhor_cv = next(cv for cfg, cv, _ in resultados if cfg == melhor_config)
+
+    # Avaliacao no conjunto de teste final
+    melhor_pipe.fit(X_train, y_train)
+    y_pred = melhor_pipe.predict(X_test)
+    met_teste = metricas_completas(y_test, y_pred)
+
+    if verbose:
+        print(f"\nMelhor config SVM: {melhor_config}")
+        imprimir_metricas(f"SVM ({melhor_config['kernel']}, C={melhor_config['C']}) - Cenario {cenario}", melhor_cv, met_teste)
+
+    return melhor_pipe, melhor_config, melhor_cv, met_teste
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--modelo", default="arvore", choices=["arvore", "knn"])
+    parser.add_argument("--modelo", default="arvore", choices=["arvore", "knn", "svm"])
     parser.add_argument("--cenario", type=int, default=3, choices=[1, 2, 3])
     args = parser.parse_args()
 
@@ -157,3 +223,5 @@ if __name__ == "__main__":
         rodar_arvore(cenario=args.cenario)
     elif args.modelo == "knn":
         rodar_knn(cenario=args.cenario)
+    elif args.modelo == "svm":
+        rodar_svm(cenario=args.cenario)
