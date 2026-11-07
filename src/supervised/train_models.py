@@ -10,7 +10,7 @@ Uso:
 import argparse
 
 import numpy as np
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import AdaBoostClassifier, RandomForestClassifier
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
@@ -277,9 +277,71 @@ def rodar_rf(cenario: int = 3, verbose: bool = True):
     return melhor_pipe, melhor_config, melhor_cv, met_teste
 
 
+def rodar_adaboost(cenario: int = 3, verbose: bool = True):
+    """
+    Treina e avalia AdaBoostClassifier variando n_estimators e learning_rate.
+    """
+    X_train, X_test, y_train, y_test = carregar_dados(cenario=cenario)
+
+    configs = [
+        {"n_estimators": 50,  "learning_rate": 0.1},
+        {"n_estimators": 100, "learning_rate": 0.1},
+        {"n_estimators": 50,  "learning_rate": 0.5},
+        {"n_estimators": 100, "learning_rate": 0.5},
+        {"n_estimators": 100, "learning_rate": 1.0},
+        {"n_estimators": 200, "learning_rate": 1.0},
+    ]
+
+    melhor_f1 = -1
+    melhor_config = None
+    melhor_pipe = None
+    resultados = []
+
+    if verbose:
+        print(f"\n=== AdaBoost - Cenario {cenario} ===")
+        print(f"{'n_estimators':<14} {'learning_rate':<16} {'F1 CV media':>12} {'F1 CV std':>10}")
+
+    for cfg in configs:
+        stump = DecisionTreeClassifier(max_depth=1, random_state=42)
+        modelo = AdaBoostClassifier(
+            estimator=stump,
+            random_state=42,
+            **cfg,
+        )
+        pipe = construir_pipeline(modelo)
+        cv_res = avaliar_cv(pipe, X_train, y_train)
+
+        f1_media = cv_res["f1_macro"]["media"]
+        resultados.append((cfg, cv_res, f1_media))
+
+        if verbose:
+            print(f"{cfg['n_estimators']:<14} {cfg['learning_rate']:<16.2f} {f1_media:>12.4f} {cv_res['f1_macro']['desvio']:>10.4f}")
+
+        if f1_media > melhor_f1:
+            melhor_f1 = f1_media
+            melhor_config = cfg
+            melhor_pipe = pipe
+
+    melhor_cv = next(cv for cfg, cv, _ in resultados if cfg == melhor_config)
+
+    # Avaliacao no conjunto de teste
+    melhor_pipe.fit(X_train, y_train)
+    y_pred = melhor_pipe.predict(X_test)
+    met_teste = metricas_completas(y_test, y_pred)
+
+    if verbose:
+        print(f"\nMelhor config AdaBoost: {melhor_config}")
+        imprimir_metricas(
+            f"AdaBoost (n_est={melhor_config['n_estimators']}, lr={melhor_config['learning_rate']}) - Cenario {cenario}",
+            melhor_cv, met_teste
+        )
+
+    return melhor_pipe, melhor_config, melhor_cv, met_teste
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--modelo", default="arvore", choices=["arvore", "knn", "svm", "rf"])
+    parser.add_argument("--modelo", default="arvore", choices=["arvore", "knn", "svm", "rf", "adaboost"])
     parser.add_argument("--cenario", type=int, default=3, choices=[1, 2, 3])
     args = parser.parse_args()
 
@@ -291,3 +353,5 @@ if __name__ == "__main__":
         rodar_svm(cenario=args.cenario)
     elif args.modelo == "rf":
         rodar_rf(cenario=args.cenario)
+    elif args.modelo == "adaboost":
+        rodar_adaboost(cenario=args.cenario)
