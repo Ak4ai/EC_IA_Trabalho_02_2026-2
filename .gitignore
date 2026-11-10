@@ -26,7 +26,6 @@ data/processed/*
 # IDEs e sistema
 .vscode/
 .idea/
-.claude/
 .DS_Store
 Thumbs.db
 
