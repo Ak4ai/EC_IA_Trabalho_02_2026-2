@@ -68,7 +68,7 @@ def rodar_ag(
         pop.append(s)
     pop = np.array(pop)
 
-    # avalia populacao inicial
+    # avalia populacao inicial contabilizando no orcamento
     fitness = np.array([avaliador.evaluate(ind)[0] for ind in pop])
 
     historico = []   # melhor fitness por geracao (curva de convergencia)
