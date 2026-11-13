@@ -71,12 +71,14 @@ def rodar_ag(
     # avalia populacao inicial
     fitness = np.array([avaliador.evaluate(ind)[0] for ind in pop])
 
-    historico = []
+    historico = []   # melhor fitness por geracao (curva de convergencia)
+    hist_evals = []  # numero de avaliacoes no momento de cada registro
 
     melhor_idx = int(np.argmax(fitness))
     melhor_sol = pop[melhor_idx].copy()
     melhor_fit = fitness[melhor_idx]
     historico.append(melhor_fit)
+    hist_evals.append(avaliador.n_avaliacoes)
 
     while avaliador.n_avaliacoes < max_evals:
         nova_pop = []
@@ -130,12 +132,14 @@ def rodar_ag(
             melhor_sol = pop[melhor_idx].copy()
 
         historico.append(melhor_fit)
+        hist_evals.append(avaliador.n_avaliacoes)
 
     return {
         "algoritmo":        "AG",
         "melhor_valor":     melhor_fit,
         "melhor_sol":       melhor_sol.tolist(),
         "historico":        historico,
+        "hist_evals":       hist_evals,
         "n_avaliacoes":     avaliador.n_avaliacoes,
         "viavel":           avaliador.is_valid(melhor_sol),
     }
