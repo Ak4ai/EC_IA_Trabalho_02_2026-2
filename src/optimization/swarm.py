@@ -23,6 +23,7 @@ def rodar_pso(
     w=0.7,
     c1=1.5,
     c2=1.5,
+    v_max=6.0,
     rng: np.random.Generator = None,
 ):
     """Executa o PSO Binario e retorna historico e melhor solucao encontrada."""
@@ -37,7 +38,7 @@ def rodar_pso(
         avaliador.repair(rng.integers(0, 2, size=n), rng)
         for _ in range(n_particulas)
     ])
-    vel = rng.uniform(-3.0, 3.0, size=(n_particulas, n))
+    vel = rng.uniform(-v_max / 2, v_max / 2, size=(n_particulas, n))
 
     # avalia enxame inicial
     fit = np.array([avaliador.evaluate(pos[i])[0] for i in range(n_particulas)])
@@ -64,6 +65,10 @@ def rodar_pso(
             + c1 * r1 * (pbest_pos - pos)
             + c2 * r2 * (gbest_pos - pos)
         )
+        # clipa velocidade para evitar overflow na sigmoide
+        # mesmo com v_max=6 a sigmoide ja satura em ~0.998, suficiente
+        vel = np.clip(vel, -v_max, v_max)
+
         # atualiza posicao binaria via sigmoide
         prob = _sigmoid(vel)
         pos_nova = (rng.random(size=(n_particulas, n)) < prob).astype(int)
