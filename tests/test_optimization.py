@@ -90,3 +90,44 @@ class TestInstanciaGrande:
         sol = rng.integers(0, 2, size=av.n)
         sol_fix = av.repair(sol)
         assert av.is_valid(sol_fix)
+
+
+class TestPSO:
+    """Testes de viabilidade e convergencia do PSO Binario."""
+
+    def setup_method(self):
+        from src.optimization.problem import carregar_instancia
+        self.inst = carregar_instancia()
+
+    def test_pso_retorna_solucao_viavel(self):
+        from src.optimization.swarm import rodar_pso
+        av  = MochilaAvaliador(self.inst)
+        rng = np.random.default_rng(7)
+        res = rodar_pso(av, n_particulas=20, max_evals=600, rng=rng)
+        assert res["viavel"]
+
+    def test_pso_melhora_em_relacao_a_zero(self):
+        from src.optimization.swarm import rodar_pso
+        av  = MochilaAvaliador(self.inst)
+        rng = np.random.default_rng(42)
+        res = rodar_pso(av, n_particulas=20, max_evals=600, rng=rng)
+        assert res["melhor_valor"] > 0
+
+    def test_pso_historico_nao_decresce(self):
+        """Historico de gbest nunca pode diminuir (e o melhor global acumulado)."""
+        from src.optimization.swarm import rodar_pso
+        av  = MochilaAvaliador(self.inst)
+        rng = np.random.default_rng(13)
+        res = rodar_pso(av, n_particulas=20, max_evals=600, rng=rng)
+        hist = res["historico"]
+        for i in range(1, len(hist)):
+            assert hist[i] >= hist[i-1] - 1e-9
+
+    def test_pso_respeita_orcamento(self):
+        from src.optimization.swarm import rodar_pso
+        max_e = 400
+        av  = MochilaAvaliador(self.inst)
+        rng = np.random.default_rng(0)
+        res = rodar_pso(av, n_particulas=20, max_evals=max_e, rng=rng)
+        # pode passar um pouco por completar o ultimo ciclo, mas nao muito
+        assert res["n_avaliacoes"] <= max_e + 20 + 1

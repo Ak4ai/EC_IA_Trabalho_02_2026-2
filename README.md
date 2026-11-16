@@ -34,7 +34,11 @@ As especificacoes completas estao disponiveis no arquivo [EC_IA_Trabalho_02_2026
 │   │   ├── evaluate.py
 │   │   └── export_results.py
 │   └── optimization/
-│       └── __init__.py
+│       ├── __init__.py
+│       ├── problem.py
+│       ├── baseline.py
+│       ├── genetic.py
+│       └── swarm.py
 ├── results/
 │   ├── tables/
 │   │   ├── parte1_consolidado.csv
@@ -45,7 +49,8 @@ As especificacoes completas estao disponiveis no arquivo [EC_IA_Trabalho_02_2026
 ├── tests/
 │   ├── __init__.py
 │   ├── test_preprocess.py
-│   └── test_supervised.py
+│   ├── test_supervised.py
+│   └── test_optimization.py
 └── reports/
     └── sbc-template.sty
 ```
