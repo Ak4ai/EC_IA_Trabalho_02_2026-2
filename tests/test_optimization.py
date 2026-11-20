@@ -131,3 +131,49 @@ class TestPSO:
         res = rodar_pso(av, n_particulas=20, max_evals=max_e, rng=rng)
         # pode passar um pouco por completar o ultimo ciclo, mas nao muito
         assert res["n_avaliacoes"] <= max_e + 20 + 1
+
+
+class TestCLONALG:
+    def setup_method(self):
+        from src.optimization.problem import carregar_instancia
+        self.inst = carregar_instancia()
+
+    def test_hipermutacao_preserva_estrutura(self):
+        from src.optimization.immune import _hipermutacao
+        rng = np.random.default_rng(42)
+        ind = np.array([0, 1, 0, 1, 1, 0])
+        mut = _hipermutacao(ind, taxa=0.5, rng=rng)
+        assert len(mut) == len(ind)
+        assert set(np.unique(mut)).issubset({0, 1})
+
+    def test_clonalg_retorna_solucao_viavel(self):
+        from src.optimization.immune import rodar_clonalg
+        av  = MochilaAvaliador(self.inst)
+        rng = np.random.default_rng(7)
+        res = rodar_clonalg(av, n_pop=15, max_evals=600, rng=rng)
+        assert res["viavel"]
+
+    def test_clonalg_melhora_em_relacao_a_zero(self):
+        from src.optimization.immune import rodar_clonalg
+        av  = MochilaAvaliador(self.inst)
+        rng = np.random.default_rng(42)
+        res = rodar_clonalg(av, n_pop=15, max_evals=600, rng=rng)
+        assert res["melhor_valor"] > 0
+
+    def test_clonalg_historico_nao_decresce(self):
+        from src.optimization.immune import rodar_clonalg
+        av  = MochilaAvaliador(self.inst)
+        rng = np.random.default_rng(13)
+        res = rodar_clonalg(av, n_pop=15, max_evals=600, rng=rng)
+        hist = res["historico"]
+        for i in range(1, len(hist)):
+            assert hist[i] >= hist[i-1] - 1e-9
+
+    def test_clonalg_respeita_orcamento(self):
+        from src.optimization.immune import rodar_clonalg
+        max_e = 400
+        av  = MochilaAvaliador(self.inst)
+        rng = np.random.default_rng(0)
+        res = rodar_clonalg(av, n_pop=15, max_evals=max_e, rng=rng)
+        assert res["n_avaliacoes"] <= max_e
+
