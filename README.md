@@ -20,6 +20,7 @@ As especificacoes completas estao disponiveis no arquivo [EC_IA_Trabalho_02_2026
 ├── IA_USAGE.md
 ├── data/
 │   ├── README.md
+│   ├── knapsack_instance.json
 │   ├── raw/
 │   └── processed/
 ├── notebooks/
@@ -38,14 +39,24 @@ As especificacoes completas estao disponiveis no arquivo [EC_IA_Trabalho_02_2026
 │       ├── problem.py
 │       ├── baseline.py
 │       ├── genetic.py
-│       └── swarm.py
+│       ├── swarm.py
+│       ├── immune.py
+│       ├── experiment.py
+│       └── plot_results.py
 ├── results/
 │   ├── tables/
 │   │   ├── parte1_consolidado.csv
-│   │   └── tabela_latex_parte1.tex
+│   │   ├── tabela_latex_parte1.tex
+│   │   ├── parte2_execucoes.csv
+│   │   ├── parte2_resumo.csv
+│   │   ├── parte2_historicos.json
+│   │   └── tabela_latex_parte2.tex
 │   └── figures/
 │       ├── comparativo_cenarios_f1.png
-│       └── matriz_confusao_rf.png
+│       ├── matriz_confusao_rf.png
+│       ├── convergencia_metaheuristicas.png
+│       ├── convergencia_metaheuristicas_6k.png
+│       └── boxplot_metaheuristicas.png
 ├── tests/
 │   ├── __init__.py
 │   ├── test_preprocess.py
@@ -95,3 +106,37 @@ python -m src.supervised.train_models --modelo adaboost --cenario 3
 ```bash
 python -m src.supervised.export_results
 ```
+
+## Parte 2: Otimizacao com Meta-heuristicas
+
+Comparacao de meta-heuristicas aplicadas ao Problema da Mochila Multidimensional 0/1 com restricoes de peso e volume (Problema 2 da disciplina):
+- Algoritmo Genetico (AG) com torneio, cruzamento em 2 pontos e elitismo;
+- PSO Binario com mapeamento sigmoide e limite de velocidade;
+- Sistema Imunologico Artificial (CLONALG) com hipermutacao e receptor editing;
+- Heuristica gulosa de referencia (baseline deterministico).
+
+Os metodos compartilham o mesmo operador de reparo para viabilidade e sao avaliados em 15 execucoes independentes de 10.000 avaliacoes da funcao objetivo.
+
+### Execucao dos Experimentos e Testes
+
+1. Execucao dos testes unitarios das meta-heuristicas:
+```bash
+pytest tests/test_optimization.py -v
+```
+
+2. Execucao da heuristica gulosa isolada:
+```bash
+python -m src.optimization.baseline
+```
+
+3. Execucao da bateria experimental completa:
+```bash
+python -m src.optimization.experiment
+```
+Os dados brutos das execucoes, o resumo estatistico e o codigo da tabela em LaTeX sao exportados para `results/tables/`.
+
+4. Geracao dos graficos de convergencia e distribuicao:
+```bash
+python -m src.optimization.plot_results
+```
+Gera as curvas de convergencia (`convergencia_metaheuristicas.png`), o recorte com zoom em 6.000 avaliacoes (`convergencia_metaheuristicas_6k.png`) e o boxplot comparativo (`boxplot_metaheuristicas.png`) em `results/figures/`.
