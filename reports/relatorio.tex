@@ -1,0 +1,336 @@
+\documentclass[12pt]{article}
+
+\usepackage{sbc-template}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazilian]{babel}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{url}
+\usepackage{float}
+
+\sloppy
+
+\title{Predição de Evasão Acadêmica e Otimização na Mochila Multidimensional com Aprendizado Supervisionado e Computação Natural}
+
+\author{Henrique de Freitas\inst{1}}
+
+\address{Departamento de Computação -- CEFET-MG -- Campus Divinópolis -- MG -- Brasil
+  \email{hfreitas2607@gmail.com}
+}
+
+\begin{document}
+\maketitle
+
+% ---------------------------------------------------------------------
+\begin{resumo}
+Este relatório apresenta o Trabalho 2 da disciplina de Inteligência Artificial (G05IART0.02), dividido em duas investigações experimentais. Na Parte 1, cinco modelos supervisionados (Árvore de Decisão, KNN, SVM, Random Forest e AdaBoost) foram avaliados na predição de evasão universitária (base UCI ID 697, 4.424 alunos) sob três cenários temporais acumulados e validação cruzada estratificada sem vazamento de dados; o Random Forest obteve o melhor desempenho no teste do Cenário 3, com $F_1$-macro de 86,1\% e acurácia de 88,0\%. Na Parte 2, um Algoritmo Genético (AG), um PSO Binário e o CLONALG foram implementados do zero para o Problema da Mochila 0/1 Multidimensional (peso e volume), usando avaliador único, reparo guloso e orçamento comum de 10.000 avaliações em 15 execuções independentes. AG e PSO atingiram o valor 1226 em todas as sementes, o CLONALG obteve média de $1222{,}5 \pm 4{,}0$ e os três superaram a referência gulosa (1210).
+\end{resumo}
+
+% =====================================================================
+\section{Introdução}
+Este trabalho é de Henrique de Freitas, feito individualmente para a disciplina de Inteligência Artificial (G05IART0.02) no CEFET-MG de Divinópolis, no semestre 2026/2. O código está disponível no repositório \url{https://github.com/Ak4ai/EC_IA_Trabalho_02_2026-2}. Na Parte 1, o trabalho analisa a evasão estudantil, porque com isso podemos entender o problema antes que o aluno seja afetado.
+
+O objetivo geral do projeto é mostrar como algumas escolhas técnicas, como pré-processamento, representação, operadores e orçamento, afetam a qualidade dos resultados.
+
+O foco da Parte 1 é prever a evasão acadêmica sem trapacear. Para isso, usamos apenas informações disponíveis em cada momento real do curso, como matrícula, primeiro semestre e segundo semestre.
+
+Na Parte 2, o foco é a comparação justa: mesmo problema, mesma instância, mesmo avaliador, mesmo reparo e o mesmo orçamento de avaliações da função objetivo.
+
+
+% =====================================================================
+\section{Parte 1: Aprendizado Supervisionado}
+
+\subsection{Base de Dados}
+A base usada veio do UCI Machine Learning Repository, com ID 697, publicada por Realinho et al. (2021)~\cite{realinho2021} sob a licença CC BY 4.0. Trata-se de uma base de dados de ensino superior português. Escolhi essa base porque ela tem dados reais ligados a um problema social relevante, trazendo um desafio real a ser superado.
+
+O dataset escolhido tem 4.424 linhas e 36 atributos, todos numéricos, então as categorias já vêm codificadas em números, e há zero valores nulos. Entre esses atributos temos dados demográficos (como idade e estado civil), de ingresso (como nota de admissão e curso), financeiros (como bolsa), macroeconômicos (como desemprego) e acadêmicos (como aprovações e notas por semestre), que serão muito usados ao longo do trabalho.
+
+Para responder de forma direta qual aluno vai abandonar o curso e qual não vai, decidi binarizar a variável-alvo. Originalmente, as classes eram \textit{Graduate} com 49,9\% (2.209 alunos), \textit{Dropout} com 32,1\% (1.421) e \textit{Enrolled} com 17,9\% (794). Tratamos \textit{Dropout} como 1, que é o foco (o aluno que abandona), e o restante como 0. Simplificar assim ajuda na análise, mas tem um ponto fraco: alunos em \textit{Enrolled} ainda podem evadir no futuro.
+
+\subsection{Cenários Temporais}
+Um problema verificado na base é que o modelo poderia usar dados de um semestre futuro para prever se o aluno iria sair ou não do curso logo no início. Isso é irreal e caracteriza vazamento temporal, porque deixa o resultado bom demais no papel mas impossível na prática.
+
+Na preparação dos dados, dividimos os testes em três cenários: C1 com apenas os dados da matrícula, C2 com os dados da matrícula mais o primeiro semestre e C3 com todos os 36 atributos até o segundo semestre.
+
+\subsection{Análise Exploratória}
+A base escolhida não tem duplicatas nem valores ausentes, então não precisei remover registros nem imputar dados. Em números (Figura~\ref{fig:dist_alvo}), temos 32,1\% de evadidos contra 67,9\% de não evadidos, o que é um desbalanceamento moderado.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.68\textwidth]{../results/figures/distribuicao_alvo.png}
+\caption{Distribuição das classes originais e do alvo binarizado ($N = 4.424$).}
+\label{fig:dist_alvo}
+\end{figure}
+
+Usando a correlação de Pearson para ver quais atributos têm maior ligação com a evasão (Figura~\ref{fig:corr_top15}), vemos que os mais fortes são as aprovações, as notas do semestre e a mensalidade em dia, enquanto variáveis macroeconômicas, como desemprego, inflação e PIB, têm correlação fraca. Isso já ajuda a prever que o cenário C1, que usa só a matrícula, vai ter um desempenho bem menor por não contar com essas variáveis fortes.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{../results/figures/correlacoes_top15.png}
+\caption{As 15 variáveis com maior correlação de Pearson com a evasão.}
+\label{fig:corr_top15}
+\end{figure}
+
+\subsection{Pré-processamento e Validação}
+Para treino e teste, usamos a proporção 80/20 estratificada com \texttt{random\_state=42}, ficando com 3.539 amostras de treino e 885 de teste. Esse conjunto de teste é separado antes de qualquer transformação e só entra na avaliação final.
+
+Para garantir que o pré-processamento ocorresse apenas nos dados de treino, usamos validação cruzada estratificada em 5 rodadas com o \texttt{StandardScaler} dentro de um \texttt{Pipeline}, calculando a média e o desvio exclusivamente nos 4 folds de treino. Escalar a base inteira antes causaria vazamento do fold de validação para o treino.
+
+Usamos o $F_1$-macro porque um classificador bobo chutaria zero para tudo e já acertaria 67,9\%, mas sem encontrar nenhum evadido. O $F_1$-macro calcula o $F_1$ de cada classe e tira a média simples, dando peso igual à classe minoritária. Além dele, também reportamos precisão (dos que previmos evadir, quantos evadiram), revocação (dos que evadiram, quantos capturamos), $F_1$ (média harmônica) e ROC-AUC (ordenação de risco independente do limiar).
+
+\subsection{Modelos e Hiperparâmetros}
+Optei por utilizar uma busca em grade pequena (Tabela~\ref{tab:hiper_parte1}), avaliada via validação cruzada no conjunto de treino usando o $F_1$-macro como métrica. O ajuste foi feito no cenário C3 e os mesmos parâmetros foram reaproveitados nos cenários C1 e C2.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Espaço de busca e configuração final por modelo.}
+\label{tab:hiper_parte1}
+\begin{tabular}{lp{5.4cm}p{5.2cm}}
+\toprule
+\textbf{Modelo} & \textbf{Valores avaliados na CV} & \textbf{Configuração final} \\
+\midrule
+Árvore de Decisão & \texttt{max\_depth} $\in \{3,5,10,\text{None}\}$; \textit{gini}/\textit{entropy} & \texttt{max\_depth=5}, \textit{gini}, \texttt{balanced} \\
+KNN & $k \in \{3,7,15,25\}$ (com e sem \texttt{StandardScaler}) & $k=7$, euclidiana \\
+SVM & kernel linear/RBF; $C \in \{0{,}1; 1{,}0; 10{,}0\}$ & linear, $C=0{,}1$, \texttt{balanced} \\
+Random Forest & \texttt{n\_estimators} $\in \{50,100,200\}$; \texttt{max\_depth} $\in \{5,10,\text{None}\}$ & $100$ árvores, sem limite, \texttt{balanced} \\
+AdaBoost & \texttt{n\_estimators} $\in \{50,100,200\}$; \texttt{lr} $\in \{0{,}1;0{,}5;1{,}0\}$ & $200$ \textit{stumps}, \texttt{lr}$=1{,}0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Na Árvore de Decisão, sem limite de profundidade o modelo decora o treino (\textit{overfitting}). Usando \texttt{max\_depth=5} (critério \textit{gini} e \texttt{class\_weight=balanced}), ela generaliza melhor e continua fácil de interpretar. Nas regras aprendidas no Cenário 3, o nó raiz divide logo em aprovações no 2º semestre $\le 3{,}5$: quando o aluno aprova poucas disciplinas ($\le 1$, ou entre 2 e 3 com mensalidade atrasada), a árvore aponta alto risco de evasão; já quando aprova 4 ou mais disciplinas e mantém a mensalidade em dia, classifica como permanência.
+
+No KNN, testamos $k \in \{3, 7, 15, 25\}$ e escolhemos $k=7$; no SVM, testamos kernels linear e RBF com $C \in \{0{,}1; 1{,}0; 10{,}0\}$ e escolhemos o kernel linear com $C=0{,}1$. Escolhemos esses valores porque, usando o $F_1$-macro na validação cruzada, essa configuração trouxe menor \textit{overfitting} e melhor desempenho. Como ambos dependem de distância, o escalonamento com \texttt{StandardScaler} é obrigatório.
+
+No Random Forest (configurado com 100 árvores sem limite de profundidade), treinamos várias árvores em paralelo, cada uma usando uma amostra sorteada com reposição (\textit{bootstrap}) e olhando apenas um subconjunto aleatório de atributos em cada divisão. Com a votação entre essas árvores, os erros individuais se compensam e o \textit{bagging} reduz a variância do modelo.
+
+No AdaBoost, treinamos modelos fracos usando \textit{stumps} (200 árvores de profundidade 1, com \texttt{lr}$=1{,}0$) em sequência. Cada \textit{stump} adicionado dá maior peso às amostras que foram erro nas etapas anteriores, e o voto final é ponderado, fazendo o \textit{boosting} reduzir o viés.
+
+\subsection{Resultados}
+A Tabela~\ref{tab:parte1_cv_teste} traz o $F_1$-macro médio na validação cruzada (5-fold) ao lado do desempenho no teste final nos três cenários (C1, C2 e C3). Já a Tabela~\ref{tab:comparativo_supervisionado} detalha todas as métricas no conjunto de teste do Cenário 3: acurácia, precisão macro, revocação macro, $F_1$-macro e ROC-AUC.
+
+\begin{table}[H]
+\centering
+\small
+\caption{$F_1$-macro na validação cruzada ($5$-fold) e desempenho no teste nos três cenários.}
+\label{tab:parte1_cv_teste}
+\begin{tabular}{llccc}
+\toprule
+\textbf{Cenário} & \textbf{Modelo} & \textbf{$F_1$ CV} & \textbf{$F_1$ Teste} & \textbf{Acurácia Teste} \\
+\midrule
+C1 & Árvore de Decisão & $69{,}4 \pm 1{,}2$ & $69{,}0$ & $70{,}1$ \\
+C1 & KNN               & $67{,}8 \pm 0{,}6$ & $69{,}5$ & $75{,}6$ \\
+C1 & SVM (Linear)      & $70{,}1 \pm 1{,}7$ & $72{,}1$ & $75{,}8$ \\
+C1 & Random Forest     & $73{,}2 \pm 1{,}1$ & $75{,}1$ & $78{,}8$ \\
+C1 & AdaBoost          & $72{,}1 \pm 1{,}2$ & $73{,}5$ & $79{,}1$ \\
+\midrule
+C2 & Árvore de Decisão & $78{,}3 \pm 1{,}2$ & $81{,}2$ & $83{,}2$ \\
+C2 & KNN               & $75{,}9 \pm 0{,}7$ & $75{,}2$ & $80{,}9$ \\
+C2 & SVM (Linear)      & $81{,}8 \pm 1{,}6$ & $82{,}1$ & $84{,}5$ \\
+C2 & Random Forest     & $82{,}3 \pm 0{,}5$ & $83{,}6$ & $85{,}8$ \\
+C2 & AdaBoost          & $82{,}2 \pm 0{,}8$ & $82{,}6$ & $85{,}4$ \\
+\midrule
+C3 & Árvore de Decisão & $81{,}9 \pm 0{,}4$ & $82{,}8$ & $84{,}7$ \\
+C3 & KNN               & $79{,}0 \pm 0{,}7$ & $78{,}2$ & $82{,}9$ \\
+C3 & SVM (Linear)      & $84{,}6 \pm 1{,}7$ & $84{,}9$ & $86{,}9$ \\
+C3 & Random Forest     & $84{,}7 \pm 1{,}1$ & $86{,}1$ & $88{,}0$ \\
+C3 & AdaBoost          & $84{,}3 \pm 0{,}9$ & $85{,}2$ & $87{,}6$ \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}{\footnotesize Valores em \%.}
+\end{table}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.5pt}
+\caption{Métricas no conjunto de teste, Cenário 3.}
+\label{tab:comparativo_supervisionado}
+\begin{tabular}{lccccc}
+\toprule
+\textbf{Modelo} & \textbf{Acurácia} & \textbf{Precisão M.} & \textbf{Revocação M.} & \textbf{$F_1$-Macro} & \textbf{ROC-AUC} \\
+\midrule
+Árvore de Decisão & $84{,}7\%$ & $82{,}3\%$ & $83{,}5\%$ & $82{,}8\%$ & $88{,}8\%$ \\
+KNN               & $82{,}9\%$ & $83{,}8\%$ & $76{,}0\%$ & $78{,}2\%$ & $87{,}4\%$ \\
+SVM (Linear)      & $86{,}9\%$ & $85{,}0\%$ & $84{,}8\%$ & $84{,}9\%$ & $92{,}4\%$ \\
+Random Forest     & $88{,}0\%$ & $86{,}5\%$ & $85{,}7\%$ & $86{,}1\%$ & $92{,}9\%$ \\
+AdaBoost          & $87{,}6\%$ & $86{,}8\%$ & $84{,}1\%$ & $85{,}2\%$ & $92{,}9\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+De C1 para C2, o ganho foi de cerca de 6 a 12 pontos percentuais (no KNN +5,7 p.p. e na árvore +12,2 p.p.), enquanto de C2 para C3 o ganho foi pequeno, entre 1,6 e 3,0 p.p. (Figura~\ref{fig:cenarios_f1}). O desempenho já no primeiro semestre revela quase tudo sobre o risco de evasão.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.78\textwidth]{../results/figures/comparativo_cenarios_f1.png}
+\caption{Evolução do $F_1$-macro no teste nos três cenários.}
+\label{fig:cenarios_f1}
+\end{figure}
+
+\subsection{Discussão}
+
+O Random Forest foi melhor em $F_1$-macro nos três cenários (75,1\%, 83,6\% e 86,1\%). O AdaBoost empatou no ROC-AUC em 92,9\% e teve precisão ligeiramente maior, mas deixou escapar mais evadidos: teve 73 falsos negativos contra 59 do Random Forest (Figuras~\ref{fig:cm_rf} e~\ref{fig:cm_ada}). Como estamos analisando evasão acadêmica, o falso negativo (o aluno em risco não ser detectado) é o erro mais caro e mais perigoso.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{../results/figures/matriz_confusao_rf.png}
+    \caption{Matriz de confusão do Random Forest (C3).}
+    \label{fig:cm_rf}
+\end{minipage}\hfill
+\begin{minipage}{0.48\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{../results/figures/matriz_confusao_adaboost.png}
+    \caption{Matriz de confusão do AdaBoost (C3).}
+    \label{fig:cm_ada}
+\end{minipage}
+\end{figure}
+
+Os \textit{ensembles} venceram nos três cenários, com vantagem de 6,1 p.p. no C1 e 3,3 p.p. no C3. Ainda assim, não podemos tratar o \textit{ensemble} como necessariamente superior em qualquer situação: a árvore individual fez 82,8\% de $F_1$ no C3, mantendo toda a interpretabilidade das regras.
+
+A nota de admissão varia entre 0 e 200, enquanto as variáveis binárias ficam entre 0 e 1. Se não usarmos escalonamento, a escala maior domina a distância euclidiana (e prejudica também a margem do SVM). Além disso, o KNN não tem \texttt{class\_weight}, o que favorece a classe majoritária e resulta em uma revocação baixa, de 76,0\%.
+
+Como limitações, temos que a classe \textit{Enrolled} é agrupada com \textit{Graduate}, o cenário C1 fica limitado perto de 0,75, os dados são de uma única instituição portuguesa (o que pode não condizer com uma realidade brasileira), a grade de busca foi reduzida e os hiperparâmetros foram ajustados apenas no C3.
+
+% =====================================================================
+\section{Parte 2: Otimização com Meta-heurísticas}
+
+\subsection{Problema Escolhido}
+O problema escolhido na lista oficial do Apêndice A é o \textbf{Problema 2}: ``Problema da Mochila (0/1 ou fracionária) com múltiplos tipos de itens e limite de peso/volume''. Neste trabalho foi implementada a versão 0/1 multidimensional, com duas restrições simultâneas de capacidade (peso e volume).
+
+Cada solução candidata é um vetor binário $x \in \{0, 1\}^n$, onde $x_i = 1$ indica que o item $i$ entra na mochila e $x_i = 0$ indica que fica fora. O objetivo é maximizar o valor total respeitando simultaneamente o limite de peso $W$ e o limite de volume $V$:
+\begin{equation}
+\max f(x) = \sum_{i=1}^{n} v_i x_i
+\end{equation}
+\begin{equation}
+\sum_{i=1}^{n} w_i x_i \le W, \qquad \sum_{i=1}^{n} u_i x_i \le V, \qquad x_i \in \{0, 1\}.
+\end{equation}
+
+A instância utilizada tem $n = 30$ itens, gerada de forma reprodutível com semente 0, valores inteiros em $[10, 99]$ e pesos e volumes em $[5, 49]$. As capacidades foram fixadas na metade do total dos itens, resultando em $W = 387$ e $V = 440$. Como o espaço de busca tem $2^{30} \approx 10^9$ combinações, a busca exaustiva já fica inviável em tempo curto.
+
+\subsection{Avaliador e Viabilidade}
+Todos os algoritmos usam a mesma classe \texttt{MochilaAvaliador}, que calcula $f(x)$, verifica as restrições de peso e volume e contabiliza cada chamada no orçamento de avaliações. Assim, nenhum método consegue fazer avaliações extras sem entrar na conta.
+
+Sempre que uma solução ultrapassa $W$ ou $V$, aplicamos um reparo guloso que remove primeiro os itens com menor razão entre valor e espaço normalizado ocupado até que a solução volte a ser viável:
+\begin{equation}
+d_i = \frac{v_i}{\frac{w_i}{W} + \frac{u_i}{V} + \varepsilon}
+\end{equation}
+Optamos por reparo em vez de penalidade porque, com penalidade, os resultados dependem de pesos arbitrários e podem ficar fora da escala real de $f(x)$; com o reparo, toda solução avaliada é viável e medida na escala original.
+
+Como referência simples exigida pelo edital, implementamos uma heurística construtiva gulosa que ordena os itens pela densidade $d_i$ e insere cada um enquanto couber em peso e volume. Ela consome apenas 1 avaliação e alcança valor 1210.
+
+\subsection{Algoritmos}
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Parâmetros de cada meta-heurística.}
+\label{tab:params_parte2}
+\begin{tabular}{ll}
+\toprule
+\textbf{Algoritmo} & \textbf{Parâmetros} \\
+\midrule
+AG & \texttt{tam\_pop=50}, torneio $k=3$, 2 pontos ($p_c=0{,}85$), $p_m=1/n$, elitismo $1$ \\
+PSO Binário & 30 partículas, $w=0{,}7$, $c_1=c_2=1{,}5$, $v_{\max}=6$, sigmoide \\
+CLONALG & \texttt{n\_pop=20}, $\beta=0{,}5$, $d=5$, $\alpha=0{,}9$, $\rho=5$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+No Algoritmo Genético (AG), cada indivíduo é um vetor binário de tamanho $n = 30$, com população de 50 soluções. A seleção usa torneio de tamanho $k = 3$, o cruzamento é de dois pontos com probabilidade $p_c = 0{,}85$, a mutação \textit{bit-flip} usa $p_m = 1/30$ (em média um bit alterado por filho) e o elitismo preserva o melhor indivíduo a cada geração. Todo filho gerado passa pelo reparo guloso antes da avaliação.
+
+No PSO Binário~\cite{kennedy1997}, cada partícula mantém posição binária $x_i$ e velocidade contínua $v_i$, atualizada com inércia $w = 0{,}7$ e componentes cognitivo e social $c_1 = c_2 = 1{,}5$: $v_i \leftarrow w v_i + c_1 r_1 (\text{pbest}_i - x_i) + c_2 r_2 (\text{gbest} - x_i)$. Para adaptar o método ao espaço discreto sem apenas arredondar valores, a velocidade é limitada ao intervalo $[-6, 6]$ (evitando saturação) e convertida pela função sigmoide $S(v) = 1 / (1 + e^{-v})$ na probabilidade de cada bit assumir valor 1; em seguida, aplica-se o reparo guloso.
+
+No CLONALG~\cite{decastro2002}, a população tem 20 anticorpos cuja afinidade corresponde ao valor viável normalizado. Os melhores indivíduos geram mais clones segundo $\text{round}(\beta \cdot N / i)$ com $\beta = 0{,}5$, e sofrem hipermutação inversamente proporcional à afinidade, com taxa $p = \alpha e^{-\rho f_{\text{norm}}}$ ($\alpha = 0{,}9$, $\rho = 5$), permitindo ajuste fino nos melhores e exploração nos piores. Ao final de cada ciclo, os 20 melhores sobrevivem e os $d = 5$ piores são substituídos por soluções aleatórias (\textit{receptor editing}) para manter diversidade.
+
+% =====================================================================
+\section{Experimentos e Análise}
+
+\subsection{Protocolo}
+Todos os experimentos foram executados em Python 3.12.10, no Windows 11, em uma máquina com processador Intel Core i5-13450HX e 8 GB de RAM.
+
+Cada meta-heurística rodou em 15 execuções independentes (sementes de 0 a 14, acima do mínimo de 10 pedido no edital), com orçamento comum de 10.000 avaliações da função objetivo. Esse teto contabiliza todas as avaliações feitas: população inicial, filhos, partículas atualizadas, clones e novos anticorpos aleatórios. Comparar por avaliações, e não por iterações, é necessário porque cada iteração consome um número diferente de chamadas em cada método.
+
+\subsection{Resultados}
+\begin{table}[H]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Comparativo na mochila multidimensional (15 execuções).}
+\label{tab:comparativo_otimizacao}
+\begin{tabular}{lcccccc}
+\toprule
+\textbf{Algoritmo} & \textbf{Melhor} & \textbf{Média $\pm$ DP} & \textbf{Mediana (IQR)} & \textbf{Viáveis} & \textbf{Tempo (s)} & \textbf{Avaliações} \\
+\midrule
+Guloso  & $1210$ & $1210$               & $1210$ (--)          & $100\%$ & $<0{,}001$ & $1$ \\
+AG      & $1226$ & $1226{,}0 \pm 0{,}0$ & $1226{,}0$ ($0{,}0$) & $100\%$ & $0{,}244$ & $10.000$ \\
+PSO     & $1226$ & $1226{,}0 \pm 0{,}0$ & $1226{,}0$ ($0{,}0$) & $100\%$ & $0{,}148$ & $10.000$ \\
+CLONALG & $1226$ & $1222{,}5 \pm 4{,}0$ & $1224{,}0$ ($5{,}0$) & $100\%$ & $0{,}156$ & $10.000$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Como mostra a Tabela~\ref{tab:comparativo_otimizacao}, todas as 45 execuções (15 por algoritmo) produziram soluções 100\% viáveis e ficaram acima da referência gulosa (1210). O método guloso perde porque decide de forma míope e nunca volta atrás, deixando de trocar um item bom por combinações de itens médios que aproveitam melhor as duas restrições de peso e volume.
+
+As Figuras~\ref{fig:conv_10k} e~\ref{fig:conv_6k} mostram que tanto o AG quanto o PSO Binário atingem o valor 1226 em todas as 15 sementes antes de 4.000 avaliações (desvio padrão zero). Em tempo de execução, o PSO foi o mais rápido (0,148 s contra 0,244 s do AG), beneficiado pelas atualizações vetorizadas no NumPy.
+
+\begin{figure}[H]
+\centering
+\begin{minipage}{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{../results/figures/convergencia_metaheuristicas.png}
+    \caption{Convergência (10.000 avaliações).}
+    \label{fig:conv_10k}
+\end{minipage}\hfill
+\begin{minipage}{0.49\textwidth}
+    \centering
+    \includegraphics[width=\textwidth]{../results/figures/convergencia_metaheuristicas_6k.png}
+    \caption{Primeiras 6.000 avaliações.}
+    \label{fig:conv_6k}
+\end{minipage}
+\end{figure}
+
+O CLONALG também chegou a 1226 como melhor resultado, mas teve maior variabilidade entre sementes (média 1222,5, mediana 1224 e pior caso 1215, Figura~\ref{fig:boxplot}). Uma explicação provável é que o \textit{receptor editing} substitui 25\% da população ($d = 5$ de 20) por anticorpos aleatórios a cada ciclo, gastando parte do orçamento em exploração constante e deixando menos avaliações para o refino fino.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.68\textwidth]{../results/figures/boxplot_metaheuristicas.png}
+\caption{Valores finais nas 15 sementes.}
+\label{fig:boxplot}
+\end{figure}
+
+% =====================================================================
+\section{Conclusão}
+Na Parte 1, a divisão em três cenários temporais, o isolamento do conjunto de teste e o uso de \texttt{Pipeline} com \texttt{StandardScaler} evitaram vazamento de dados e permitiram comparar os cinco modelos de forma justa. O Random Forest obteve o melhor $F_1$-macro nos três cenários, enquanto o cenário C1 mostrou que, sem notas do primeiro semestre, o teto preditivo fica bem mais baixo.
+
+Na Parte 2, o avaliador único e o reparo guloso garantiram a comparação na mesma escala e sob o mesmo orçamento de 10.000 avaliações. O PSO Binário entregou o melhor custo-benefício (valor máximo 1226 em todas as sementes e menor tempo), seguido de perto pelo AG, enquanto o CLONALG apresentou maior variabilidade.
+
+Como limitações, a Parte 2 avaliou apenas uma instância de 30 itens, na qual AG e PSO saturam rápido. Como trabalhos futuros, vale testar instâncias maiores (100 a 500 itens), ajustar o limiar de decisão na Parte 1 para priorizar ainda mais a revocação de alunos em risco e tornar o parâmetro $d$ do CLONALG adaptativo ao longo das avaliações.
+
+\section*{Reprodução}
+Todo o código, scripts de experimentos, figuras e os 28 testes automatizados executados com \texttt{pytest} estão disponíveis em \url{https://github.com/Ak4ai/EC_IA_Trabalho_02_2026-2}, com instruções completas de instalação e execução passo a passo no arquivo \texttt{README.md}.
+
+\begin{thebibliography}{9}
+\bibitem{realinho2021}
+Realinho, V., Vieira Martins, M., Machado, J., and Baptista, L. (2021).
+\newblock Predict Students' Dropout and Academic Success.
+\newblock UCI Machine Learning Repository. \url{https://archive.ics.uci.edu/dataset/697}.
+
+\bibitem{decastro2002}
+De Castro, L.~N. and Von Zuben, F.~J. (2002).
+\newblock Learning and optimization using the clonal selection principle.
+\newblock {\em IEEE Transactions on Evolutionary Computation}, 6(3):239--251.
+
+\bibitem{kennedy1997}
+Kennedy, J. and Eberhart, R.~C. (1997).
+\newblock A discrete binary version of the particle swarm algorithm.
+\newblock In {\em Proc. IEEE Int. Conf. on Systems, Man, and Cybernetics}, volume~5, pages 4104--4108.
+\end{thebibliography}
+
+\end{document}
